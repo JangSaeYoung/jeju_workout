@@ -83,6 +83,7 @@ export default function App() {
   const [stampDate, setStampDate] = useState(null); // "MMDD"
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [syncError, setSyncError] = useState(null);
 
   const userId = useMemo(() => (typeof window !== "undefined" ? getOrCreateUserId() : "anonymous"), []);
   const stampIso = useMemo(() => todayLocalIso(), []);
@@ -98,6 +99,7 @@ export default function App() {
 
     if (!supabase) return;
     setIsSyncing(true);
+    setSyncError(null);
     const { error } = await supabase.from("stamps").upsert(
       {
         user_id: userId,
@@ -108,7 +110,10 @@ export default function App() {
       },
       { onConflict: "user_id,stamp_date_iso" },
     );
-    if (error) console.warn("[stamps] save failed", error);
+    if (error) {
+      console.warn("[stamps] save failed", error);
+      setSyncError(error.message ?? "save failed");
+    }
     setIsSyncing(false);
   }
 
@@ -118,6 +123,7 @@ export default function App() {
     async function run() {
       if (!supabase) return;
       setIsSyncing(true);
+      setSyncError(null);
       const { data, error } = await supabase
         .from("stamps")
         .select("stamp_type, choice, stamp_mmdd")
@@ -127,6 +133,7 @@ export default function App() {
       if (cancelled) return;
       if (error) {
         console.warn("[stamps] load failed", error);
+        setSyncError(error.message ?? "load failed");
         setIsSyncing(false);
         return;
       }
@@ -285,7 +292,15 @@ export default function App() {
                   {todayChoice ? todayChoice : "-"}
                 </span>
               </span>
-              <span className="miniPill">{supabase ? (isSyncing ? "동기화 중" : "동기화됨") : "저장 미설정"}</span>
+              <span className="miniPill">
+                {supabase
+                  ? syncError
+                    ? `저장 실패: ${syncError}`
+                    : isSyncing
+                      ? "동기화 중"
+                      : "동기화됨"
+                  : "저장 미설정"}
+              </span>
             </div>
           </div>
         </section>
